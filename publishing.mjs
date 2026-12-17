@@ -8,6 +8,14 @@ const encode = data => {
   return btoa(binary);
 };
 
+export class PublishingAccessError extends Error {}
+
+function checkAccess(response) {
+  if (response.status === 401 || response.status === 403) {
+    throw new PublishingAccessError(`GitHub refused this token (HTTP ${response.status}). Check that it is active and has Contents read and write access.`);
+  }
+}
+
 export async function publishSnapshot(preview, baseline, token, request = fetch) {
   const headers = {
     Accept: "application/vnd.github+json",
@@ -15,6 +23,7 @@ export async function publishSnapshot(preview, baseline, token, request = fetch)
     "X-GitHub-Api-Version": "2022-11-28",
   };
   const current = await request(`${contents}?ref=main`, { headers, cache: "no-store", redirect: "error" });
+  checkAccess(current);
   if (!current.ok) throw new Error(`GitHub could not read the shared results (HTTP ${current.status}). Check the token and repository access.`);
   const file = await current.json();
   const decoded = new TextDecoder().decode(Uint8Array.from(atob(file.content), ch => ch.charCodeAt(0)));
@@ -30,6 +39,7 @@ export async function publishSnapshot(preview, baseline, token, request = fetch)
       branch: "main", sha: file.sha, content: encode(snapshot),
     }),
   });
+  checkAccess(saved);
   if (saved.status === 409) throw new Error("Another publisher updated the results first. Reload the shared dashboard before retrying.");
   if (!saved.ok) throw new Error(`GitHub could not publish the results (HTTP ${saved.status}). Check Contents write access.`);
   return snapshot;

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kerala PWD Road Prioritisation Progress</title>
-  <link rel="stylesheet" href="./styles.css?v=shared-publish">
-  <script type="module" src="./dashboard.mjs?v=shared-publish"></script>
+  <link rel="stylesheet" href="./styles.css?v=remember-publisher">
+  <script type="module" src="./dashboard.mjs?v=remember-publisher"></script>
 </head>
 <body>
 <header class="masthead">
@@ -25,6 +25,7 @@
       <label class="button" for="zip">Upload workbook ZIP</label>
       <input class="file" id="zip" type="file" accept=".zip,application/zip">
       <button id="publish" type="button" class="primary" hidden>Publish results</button>
+      <button id="forget-token" type="button" hidden>Forget saved token</button>
       <button id="export" type="button" hidden>Download snapshot JSON</button>
       <button id="restore" type="button" hidden>Return to shared snapshot</button>
     </div>
@@ -59,9 +60,10 @@
   <form id="publish-form">
     <h2 id="publish-title">Publish this upload for everyone</h2>
     <p id="publish-preview"></p>
-    <p>Use a GitHub token limited to this repository with Contents read and write access. The dashboard sends it only to GitHub for this publication and does not store it.</p>
+    <p>Use a GitHub token limited to this repository with Contents read and write access. Choose Remember on this browser to publish future uploads without re-entering the token. Enable this only on a trusted browser profile you control.</p>
     <label for="github-token">GitHub publishing token</label>
     <input id="github-token" type="password" required autocomplete="off" spellcheck="false" autocapitalize="none">
+    <label class="remember-option" id="remember-option"><input id="remember-token" type="checkbox"> Remember on this browser</label>
     <div class="actions dialog-actions">
       <button id="cancel-publish" type="button">Cancel</button>
       <button class="primary" type="submit">Confirm and publish</button>

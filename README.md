@@ -12,7 +12,7 @@ Blank cells and unresolved placeholders count as pending. Valid “No” values 
 
 1. Download the full ZIP of the latest division workbooks.
 2. In the dashboard select **Upload workbook ZIP**. The workbooks are read in your browser.
-3. Review the counts, select **Publish results**, and supply a GitHub fine-grained token for this repository with Contents read and write access. The token is used only for requests to GitHub's API and is not persisted.
+3. Review the counts, select **Publish results**, and supply a GitHub fine-grained token for this repository with Contents read and write access. Enable **Remember on this browser** on a trusted private profile to publish with one click after the first successful publication. The credential is encrypted in that browser and sent only to GitHub's API. **Forget saved token** removes it locally.
 4. Wait for the shared page to confirm that the updated results are live. The header shows the last published time in IST. GitHub Pages deploys changes from main.
 5. **Download snapshot JSON** remains available if you need to publish by committing progress.json manually.
 

@@ -1,5 +1,6 @@
 import { aggregate, parameters, summariseDivisions, validateSnapshot } from "./progress.mjs";
-import { publishSnapshot, waitForSnapshot } from "./publishing.mjs";
+import { publishSnapshot, waitForSnapshot, PublishingAccessError } from "./publishing.mjs";
+import { canRememberCredential, hasCredential, readCredential, saveCredential, forgetCredential } from "./credentials.mjs";
 
 const byId = id => document.getElementById(id);
 const number = new Intl.NumberFormat("en-IN");
@@ -169,45 +170,105 @@ function previewZip(bytes) {
   });
 }
 const dialog = byId("publish-dialog");
-byId("publish").addEventListener("click", () => {
-  if (busy || submitted || !active || active === shared) return;
+const credentialControls = ["publish", "restore", "zip", "forget-token"];
+byId("remember-option").hidden = !canRememberCredential;
+
+async function refreshCredentialControl() {
+  byId("forget-token").hidden = !canRememberCredential || !await hasCredential().catch(() => false);
+}
+function publisherBusy(value) {
+  busy = value;
+  for (const id of credentialControls) byId(id).disabled = value;
+  byId("publish").disabled = value || submitted;
+}
+function askForToken() {
   const totals = aggregate(active.sections);
   byId("publish-preview").textContent = `${totals.sections} sections, ${number.format(totals.roads)} roads and ${percent(totals.percent)} overall progress.`;
   dialog.showModal();
+}
+async function publish(token, { remember = false, savedToken = false } = {}) {
+  setMessage("Saving the results to GitHub…");
+  try {
+    const saved = await publishSnapshot(active, shared, token);
+    submitted = true;
+    let credentialNote = "";
+    if (remember) {
+      try {
+        await saveCredential(token);
+        await refreshCredentialControl();
+        credentialNote = " Publishing token remembered on this browser.";
+      } catch {
+        credentialNote = " This browser could not remember the publishing token.";
+      }
+    }
+    token = "";
+    setMessage("Results saved. Waiting for the shared dashboard to update…" + credentialNote);
+    const live = await waitForSnapshot(saved);
+    if (live) {
+      shared = live;
+      display(live, false);
+      setMessage("The updated results are live for everyone." + credentialNote);
+    } else {
+      setMessage("Results are saved to GitHub. The shared page is still deploying. Reload to check the Last published time." + credentialNote);
+    }
+  } catch (error) {
+    setMessage(error.message, true);
+    if (savedToken && error instanceof PublishingAccessError) {
+      try { await forgetCredential(); } catch {
+        setMessage(error.message + " The saved token could not be removed from this browser.", true);
+      }
+      await refreshCredentialControl();
+      askForToken();
+    }
+  } finally {
+    token = "";
+  }
+}
+byId("publish").addEventListener("click", async () => {
+  if (busy || submitted || !active || active === shared) return;
+  publisherBusy(true);
+  try {
+    const token = canRememberCredential ? await readCredential().catch(() => null) : null;
+    if (token) await publish(token, { savedToken: true });
+    else askForToken();
+  } finally {
+    publisherBusy(false);
+  }
+});
+byId("forget-token").addEventListener("click", async () => {
+  if (busy) return;
+  publisherBusy(true);
+  try {
+    await forgetCredential();
+    await refreshCredentialControl();
+    setMessage("Publishing token removed from this browser.");
+  } catch {
+    setMessage("This browser could not remove the saved token.", true);
+  } finally {
+    publisherBusy(false);
+  }
 });
 byId("cancel-publish").addEventListener("click", () => dialog.close());
-dialog.addEventListener("close", () => { byId("github-token").value = ""; });
+dialog.addEventListener("close", () => {
+  byId("github-token").value = "";
+  byId("remember-token").checked = false;
+});
 byId("publish-form").addEventListener("submit", async event => {
   event.preventDefault();
   if (busy || submitted) return;
   let token = byId("github-token").value.trim();
   if (!token) return;
+  const remember = canRememberCredential && byId("remember-token").checked;
   dialog.close();
-  busy = true;
-  for (const id of ["publish", "restore", "zip"]) byId(id).disabled = true;
-  setMessage("Saving the results to GitHub…");
+  publisherBusy(true);
   try {
-    const saved = await publishSnapshot(active, shared, token);
-    token = "";
-    submitted = true;
-    setMessage("Results saved. Waiting for the shared dashboard to update…");
-    const live = await waitForSnapshot(saved);
-    if (live) {
-      shared = live;
-      display(live, false);
-      setMessage("The updated results are live for everyone.");
-    } else {
-      setMessage("Results are saved to GitHub. The shared page is still deploying. Reload to check the Last published time.");
-    }
-  } catch (error) {
-    setMessage(error.message, true);
+    await publish(token, { remember });
   } finally {
     token = "";
-    busy = false;
-    byId("publish").disabled = submitted;
-    for (const id of ["restore", "zip"]) byId(id).disabled = false;
+    publisherBusy(false);
   }
 });
+await refreshCredentialControl();
 try {
   const response = await fetch("./progress.json", { cache: "no-store" });
   if (!response.ok) throw new Error(`Unable to load the shared progress snapshot (HTTP ${response.status}).`);
