@@ -57,3 +57,12 @@ progress { width:72px; height:9px; accent-color:#187c67; }
 .method summary { cursor:pointer; font-weight:650; }
 .method p { margin:9px 0 0; color:#405d65; font-size:.88rem; }
 @media (max-width:720px) { .summary { grid-template-columns:repeat(2,1fr); } .masthead { padding-block:27px; } }
+
+button.primary { background: #176b59; border-color: #176b59; color: white; }
+button:disabled, .actions:has(.file:disabled) .button { opacity: .55; cursor: wait; }
+dialog { width: min(480px, calc(100% - 32px)); padding: 21px; border: 1px solid #b7cbcc; border-radius: 11px; color: #173341; }
+dialog::backdrop { background: #102f3cd0; }
+dialog p { color: #405d65; font-size: .92rem; line-height: 1.4; }
+dialog label { display: block; font-weight: 650; margin-bottom: 5px; }
+dialog input { width: 100%; border: 1px solid #b7cbcc; border-radius: 6px; padding: 9px; font-size: 16px; }
+.dialog-actions { justify-content: flex-end; margin-top: 17px; }

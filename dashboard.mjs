@@ -1,4 +1,5 @@
-import { aggregate, parameters, readArchive, summariseDivisions, validateSnapshot } from "./progress.mjs";
+import { aggregate, parameters, summariseDivisions, validateSnapshot } from "./progress.mjs";
+import { publishSnapshot, waitForSnapshot } from "./publishing.mjs";
 
 const byId = id => document.getElementById(id);
 const number = new Intl.NumberFormat("en-IN");
@@ -8,6 +9,7 @@ let shared;
 let active;
 let view = "divisions";
 let busy = false;
+let submitted = false;
 
 function el(tag, label, className) {
   const node = document.createElement(tag);
@@ -108,8 +110,9 @@ function renderTable() {
 function display(snapshot, preview) {
   active = validateSnapshot(snapshot);
   byId("mode").textContent = preview ? "Uploaded preview on this device" : "Shared progress snapshot";
-  byId("timestamp").textContent = `${dates.format(new Date(snapshot.updatedAt))} IST`;
-  byId("export").hidden = byId("restore").hidden = !preview;
+  const label = preview ? "Preview generated" : snapshot.publishedAt ? "Last published" : "Snapshot as of";
+  byId("timestamp").textContent = `${label}: ${dates.format(new Date(preview ? snapshot.updatedAt : (snapshot.publishedAt ?? snapshot.updatedAt)))} IST`;
+  byId("export").hidden = byId("restore").hidden = byId("publish").hidden = !preview;
   const currentDivision = byId("division").value;
   const divisions = [...new Set(snapshot.sections.map(row => row.division))].sort((a,b) => a.localeCompare(b));
   byId("division").replaceChildren(new Option("All divisions", ""), ...divisions.map(name => new Option(name, name)));
@@ -137,16 +140,72 @@ byId("zip").addEventListener("change", async event => {
   setMessage("Reading the workbook ZIP…");
   try {
     if (!shared) throw new Error("Reload the dashboard to recover the shared baseline before uploading.");
-    if (!globalThis.JSZip || !globalThis.XLSX) throw new Error("Workbook readers did not load. Check the connection and reload.");
-    const updated = await readArchive(await file.arrayBuffer(), { JSZip, XLSX }, shared);
+    const updated = await previewZip(await file.arrayBuffer());
+    submitted = false;
+    byId("publish").disabled = false;
     display(updated, true);
-    setMessage(`Read ${updated.sections.length} sections. Download the snapshot JSON to publish the update.`);
+    setMessage(`Read ${updated.sections.length} sections. Review the results, then select Publish results to update the shared dashboard.`);
   } catch (error) {
     setMessage(error.message, true);
   } finally {
     byId("zip").disabled = false;
     byId("zip").value = "";
     busy = false;
+  }
+});
+function previewZip(bytes) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./zip-worker.js", import.meta.url));
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (data.error) reject(new Error(data.error));
+      else resolve(data.snapshot);
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      reject(new Error("The workbook reader could not start."));
+    };
+    worker.postMessage({ bytes, baseline: shared }, [bytes]);
+  });
+}
+const dialog = byId("publish-dialog");
+byId("publish").addEventListener("click", () => {
+  if (busy || submitted || !active || active === shared) return;
+  const totals = aggregate(active.sections);
+  byId("publish-preview").textContent = `${totals.sections} sections, ${number.format(totals.roads)} roads and ${percent(totals.percent)} overall progress.`;
+  dialog.showModal();
+});
+byId("cancel-publish").addEventListener("click", () => dialog.close());
+dialog.addEventListener("close", () => { byId("github-token").value = ""; });
+byId("publish-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (busy || submitted) return;
+  let token = byId("github-token").value.trim();
+  if (!token) return;
+  dialog.close();
+  busy = true;
+  for (const id of ["publish", "restore", "zip"]) byId(id).disabled = true;
+  setMessage("Saving the results to GitHub…");
+  try {
+    const saved = await publishSnapshot(active, shared, token);
+    token = "";
+    submitted = true;
+    setMessage("Results saved. Waiting for the shared dashboard to update…");
+    const live = await waitForSnapshot(saved);
+    if (live) {
+      shared = live;
+      display(live, false);
+      setMessage("The updated results are live for everyone.");
+    } else {
+      setMessage("Results are saved to GitHub. The shared page is still deploying. Reload to check the Last published time.");
+    }
+  } catch (error) {
+    setMessage(error.message, true);
+  } finally {
+    token = "";
+    busy = false;
+    byId("publish").disabled = submitted;
+    for (const id of ["restore", "zip"]) byId(id).disabled = false;
   }
 });
 try {
