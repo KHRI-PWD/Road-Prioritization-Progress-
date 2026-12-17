@@ -4,17 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kerala PWD Road Prioritisation Progress</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=khri-brand">
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
   <script type="module" src="./dashboard.mjs"></script>
 </head>
 <body>
-<header class="masthead"><div class="frame">
-  <p class="agency">Kerala Highway Research Institute</p>
-  <h1>Road Prioritisation Progress</h1>
-  <p>Kerala PWD · Division and Section monitoring</p>
-</div></header>
+<header class="masthead">
+  <div class="frame brand">
+    <img class="emblem" src="./assets/kerala-government-emblem.png" width="112" height="82" alt="Government of Kerala emblem">
+    <div class="brand-copy">
+      <h1>Kerala Highway Research Institute</h1>
+      <h2>Road Prioritisation Progress</h2>
+      <p>Kerala PWD · Division and Section monitoring</p>
+    </div>
+  </div>
+</header>
 <main class="frame">
   <div class="toolbar">
     <div><strong id="mode">Loading shared snapshot</strong><p id="timestamp"></p></div>

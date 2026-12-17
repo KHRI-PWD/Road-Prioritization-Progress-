@@ -5,7 +5,12 @@ body { margin: 0; }
 .frame { max-width: 1240px; padding-inline: clamp(16px, 4vw, 45px); margin-inline: auto; }
 .masthead { background: #123a43; color: white; padding-block: 35px 38px; border-bottom: 5px solid #32a58b; }
 .masthead p { color: #cee2df; margin: 8px 0 0; }
-.masthead .agency { font-size: .78rem; text-transform: uppercase; letter-spacing: .11em; margin: 0 0 9px; }
+.brand { display: flex; align-items: center; gap: clamp(15px, 3vw, 28px); }
+.emblem { flex: 0 0 auto; width: clamp(66px, 11vw, 112px); height: auto; aspect-ratio: 112 / 82; object-fit: contain; padding: 7px; border-radius: 8px; background: #fff; }
+.brand-copy { min-width: 0; }
+.masthead h1 { color: #f9d575; }
+.masthead h2 { margin-top: 9px; color: #fff; font-size: clamp(1.12rem, 2.8vw, 1.78rem); font-weight: 650; }
+
 h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.1rem); letter-spacing: -.04em; line-height: 1.08; }
 h2 { margin: 0; font-size: 1.25rem; }
 .toolbar, .panel-head, .actions, .filters { display:flex; flex-wrap:wrap; gap: 12px; align-items:center; }
