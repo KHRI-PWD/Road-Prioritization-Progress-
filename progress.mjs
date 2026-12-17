@@ -1,0 +1,132 @@
+export const parameters = [
+  "Traffic volume (vehicles/day)", "Commercial vehicle share (LCV and above)",
+  "Economic corridor connectivity", "Tourism destination access", "Essential service access",
+  "Rail, airport or port access", "Pavement condition", "Future demand and development",
+  "Land availability and acquisition", "Climate impact after 2018",
+];
+const width = parameters.length;
+const normalized = value => String(value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+const headings = parameters.map(normalized);
+const roadHeadings = ["road name (ce road list)", "corrected road name", "road name"];
+const ignored = new Set(["", "-", "–", "—", "to verify", "n/a", "na", "not applicable", "tbd", "pending", "#n/a", "#ref!", "#value!"]);
+const entered = value => (typeof value === "string" || typeof value === "number" || typeof value === "boolean") && !ignored.has(normalized(value));
+const display = value => value.trim().replace(/\s+/g, " ");
+const sum = values => values.reduce((total, value) => total + value, 0);
+
+export function measureSection(rows, division, section) {
+  const headerIndex = rows.slice(0, 30).findIndex(row => {
+    const keys = row.map(normalized);
+    return keys.some(key => headings.includes(key)) && (
+      keys.some(key => roadHeadings.includes(key)) || keys.filter(key => headings.includes(key)).length >= 5
+    );
+  });
+  if (headerIndex < 0) throw new Error(`${division} / ${section}: Could not identify the column headings.`);
+  const header = rows[headerIndex].map(normalized);
+  const columns = headings.map(key => {
+    const matches = header.flatMap((value, i) => value === key ? [i] : []);
+    if (matches.length !== 1) throw new Error(`${division} / ${section}: Missing or duplicate column "${parameters[headings.indexOf(key)]}".`);
+    return matches[0];
+  });
+  let roadColumns = roadHeadings.map(key => header.indexOf(key)).filter(index => index >= 0);
+  // The supplied legacy layout has a few overwritten road-name headings.
+  if (roadColumns.length < 2 && columns.every((value, i) => value === i + 3)) roadColumns = [1, 2];
+  if (!roadColumns.length) throw new Error(`${division} / ${section}: Road name column is missing.`);
+
+  const enteredByParameter = Array(width).fill(0);
+  let roads = 0;
+  let completeRoads = 0;
+  for (const row of rows.slice(headerIndex + 1)) {
+    if (!roadColumns.some(column => typeof row[column] === "string" && entered(row[column]))) continue;
+    roads++;
+    let fields = 0;
+    columns.forEach((column, i) => {
+      if (entered(row[column])) {
+        fields++;
+        enteredByParameter[i]++;
+      }
+    });
+    if (fields === width) completeRoads++;
+  }
+  return { division, section, roads, completeRoads, enteredByParameter };
+}
+
+export async function readArchive(bytes, { JSZip, XLSX }, baseline) {
+  const archive = await JSZip.loadAsync(bytes);
+  const files = Object.values(archive.files).filter(file =>
+    !file.dir && !/(^|\/)(?:__MACOSX|~\$|\.)/.test(file.name) && /\.xlsx$/i.test(file.name)
+  );
+  if (!files.length) throw new Error("The ZIP does not contain any .xlsx workbooks.");
+  const divisions = new Set();
+  const sections = [];
+  const skipped = [];
+  for (const file of files) {
+    const division = display(file.name.split("/").at(-1).replace(/\.xlsx$/i, "").replace(/_+$/, ""));
+    if (!division || divisions.has(normalized(division))) throw new Error(`Duplicate or unnamed division workbook: ${division}.`);
+    divisions.add(normalized(division));
+    const workbook = XLSX.read(await file.async("uint8array"), { type: "array", cellFormula: false, cellHTML: false });
+    for (const sheetName of workbook.SheetNames) {
+      const section = display(sheetName);
+      const sheet = workbook.Sheets[sheetName];
+      const range = XLSX.utils.decode_range(sheet["!ref"] ?? "A1");
+      range.s = { r: 0, c: 0 };
+      const rows = XLSX.utils.sheet_to_json(sheet, { range, header: 1, raw: true, defval: null, blankrows: false });
+      const record = measureSection(rows, division, section);
+      if (!record.roads) {
+        if (!/^copy of\b/i.test(section)) throw new Error(`${division} / ${section}: No road rows found.`);
+        skipped.push({ division, section });
+        continue;
+      }
+      sections.push(record);
+    }
+  }
+  const key = row => JSON.stringify([normalized(row.division), normalized(row.section)]);
+  const keys = new Set(sections.map(key));
+  if (!sections.length || keys.size !== sections.length) throw new Error("No usable sections, or duplicate section names within a division.");
+  if (baseline) {
+    const missing = baseline.sections.filter(row => !keys.has(key(row)));
+    if (missing.length) {
+      const examples = missing.slice(0, 5).map(row => `${row.division} / ${row.section}`).join(", ");
+      throw new Error(`The ZIP is missing ${missing.length} published section(s), including ${examples}. Upload the full export.`);
+    }
+  }
+  return { updatedAt: new Date().toISOString(), sections, skipped };
+}
+
+export function aggregate(sections) {
+  const required = sum(sections.map(row => row.roads)) * width;
+  const filled = sum(sections.map(row => sum(row.enteredByParameter)));
+  return {
+    roads: required / width, required, filled, completeRoads: sum(sections.map(row => row.completeRoads)),
+    sections: sections.length, completeSections: sections.filter(row => row.roads === row.completeRoads && row.roads > 0).length,
+    percent: required ? 100 * filled / required : 0,
+    status: required && filled === required ? "Completed" : filled ? "In progress" : "Not started",
+  };
+}
+export function summariseDivisions(sections) {
+  const groups = new Map();
+  for (const section of sections) {
+    if (!groups.has(section.division)) groups.set(section.division, []);
+    groups.get(section.division).push(section);
+  }
+  return [...groups.entries()].map(([division, rows]) => ({ division, ...aggregate(rows) }));
+}
+export function validateSnapshot(snapshot) {
+  if (!Array.isArray(snapshot?.sections) || !snapshot.sections.length || !Number.isFinite(Date.parse(snapshot.updatedAt))) {
+    throw new Error("The shared snapshot is empty or invalid.");
+  }
+  const keys = new Set();
+  for (const row of snapshot.sections) {
+    const { division, section, roads, completeRoads, enteredByParameter } = row;
+    if (typeof division !== "string" || !division.trim() || typeof section !== "string" || !section.trim() ||
+        !Number.isSafeInteger(roads) || roads < 1 || !Number.isSafeInteger(completeRoads) || completeRoads < 0 ||
+        !Array.isArray(enteredByParameter) || enteredByParameter.length !== width ||
+        enteredByParameter.some(count => !Number.isSafeInteger(count) || count < completeRoads || count > roads) ||
+        (enteredByParameter.every(count => count === roads) !== (completeRoads === roads))) {
+      throw new Error("One or more section totals in the shared snapshot are invalid.");
+    }
+    const key = JSON.stringify([normalized(division), normalized(section)]);
+    if (keys.has(key)) throw new Error("The shared snapshot contains duplicate section rows.");
+    keys.add(key);
+  }
+  return snapshot;
+}

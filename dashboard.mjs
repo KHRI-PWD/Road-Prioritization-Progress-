@@ -1,0 +1,160 @@
+import { aggregate, parameters, readArchive, summariseDivisions, validateSnapshot } from "./progress.mjs";
+
+const byId = id => document.getElementById(id);
+const number = new Intl.NumberFormat("en-IN");
+const dates = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+const percent = value => value === 100 ? "100%" : value === 0 ? "0%" : `${Math.min(99.99, value).toFixed(2)}%`;
+let shared;
+let active;
+let view = "divisions";
+let busy = false;
+
+function el(tag, label, className) {
+  const node = document.createElement(tag);
+  if (label !== undefined) node.textContent = label;
+  if (className) node.className = className;
+  return node;
+}
+function setMessage(text, error = false) {
+  byId("message").textContent = text;
+  byId("message").classList.toggle("error", error);
+}
+function bar(value, label) {
+  const node = el("div", undefined, "progress");
+  const meter = el("progress");
+  meter.max = 100;
+  meter.value = value;
+  meter.setAttribute("aria-label", label);
+  node.append(meter, el("strong", percent(value)));
+  return node;
+}
+function summary(sections) {
+  const totals = aggregate(sections);
+  const stats = [
+    ["Overall progress", percent(totals.percent), `${number.format(totals.filled)} of ${number.format(totals.required)} fields filled`],
+    ["Divisions", number.format(summariseDivisions(sections).length), "Workbooks included"],
+    ["Sections completed", `${totals.completeSections} / ${totals.sections}`, "All 10 fields filled for every road"],
+    ["Roads completed", `${number.format(totals.completeRoads)} / ${number.format(totals.roads)}`, "Across all sections"],
+  ];
+  byId("summary").replaceChildren(...stats.map(([label, value, detail]) => {
+    const node = el("article", undefined, "stat");
+    node.append(el("p", label), el("strong", value), el("small", detail));
+    return node;
+  }));
+}
+function sectionDetails(row) {
+  const details = el("details", undefined, "section-details");
+  details.append(el("summary", row.section));
+  const list = el("ul");
+  parameters.forEach((name, i) => list.append(el("li", `${name} · ${row.enteredByParameter[i]} of ${row.roads} roads filled`)));
+  details.append(list);
+  return details;
+}
+function selectView(next) {
+  view = next;
+  for (const id of ["divisions", "sections"]) byId(id).setAttribute("aria-pressed", String(id === view));
+  renderTable();
+}
+function renderTable() {
+  if (!active) return;
+  const division = byId("division").value;
+  const status = byId("status").value;
+  const query = byId("search").value.trim().toLowerCase();
+  const divisionView = view === "divisions";
+  const rows = divisionView ? summariseDivisions(active.sections) : active.sections.map(row => ({ ...row, ...aggregate([row]) }));
+  const filtered = rows.filter(row =>
+    (!division || row.division === division) && (!status || row.status === status) &&
+    `${row.division} ${row.section ?? ""}`.toLowerCase().includes(query)
+  ).sort((a, b) => b.percent - a.percent || (a.section ?? a.division).localeCompare(b.section ?? b.division));
+  const columns = divisionView
+    ? ["Division", "Sections completed", "Roads completed", "Fields filled", "Progress", "Status"]
+    : ["Section", "Division", "Roads completed", "Fields filled", "Progress", "Status"];
+  const header = el("tr");
+  columns.forEach(label => { const th = el("th", label); th.scope = "col"; header.append(th); });
+  byId("table-head").replaceChildren(header);
+  byId("result-count").textContent = `${filtered.length} of ${rows.length} ${view}`;
+  byId("table-body").replaceChildren(...filtered.map(row => {
+    const tr = el("tr");
+    let office;
+    if (divisionView) {
+      office = el("button", row.division, "link");
+      office.type = "button";
+      office.addEventListener("click", () => {
+        byId("division").value = row.division;
+        byId("search").value = "";
+        byId("status").value = "";
+        selectView("sections");
+      });
+    } else office = sectionDetails(row);
+    const name = el("td");
+    name.append(office);
+    const cell = el("td");
+    cell.append(bar(row.percent, `${row.section ?? row.division} progress`));
+    const pill = el("td");
+    pill.append(el("span", row.status, `status ${row.status.toLowerCase().replace(/ /g, "-")}`));
+    tr.append(name, el("td", divisionView ? `${row.completeSections} / ${row.sections}` : row.division),
+      el("td", `${number.format(row.completeRoads)} / ${number.format(row.roads)}`),
+      el("td", `${number.format(row.filled)} / ${number.format(row.required)}`), cell, pill);
+    return tr;
+  }));
+  if (!filtered.length) {
+    const row = el("tr");
+    const cell = el("td", "No offices match these filters.");
+    cell.colSpan = columns.length;
+    row.append(cell);
+    byId("table-body").append(row);
+  }
+}
+function display(snapshot, preview) {
+  active = validateSnapshot(snapshot);
+  byId("mode").textContent = preview ? "Uploaded preview on this device" : "Shared progress snapshot";
+  byId("timestamp").textContent = `${dates.format(new Date(snapshot.updatedAt))} IST`;
+  byId("export").hidden = byId("restore").hidden = !preview;
+  const currentDivision = byId("division").value;
+  const divisions = [...new Set(snapshot.sections.map(row => row.division))].sort((a,b) => a.localeCompare(b));
+  byId("division").replaceChildren(new Option("All divisions", ""), ...divisions.map(name => new Option(name, name)));
+  if (divisions.includes(currentDivision)) byId("division").value = currentDivision;
+  summary(snapshot.sections);
+  renderTable();
+}
+byId("divisions").addEventListener("click", () => selectView("divisions"));
+byId("sections").addEventListener("click", () => selectView("sections"));
+for (const id of ["division", "status", "search"]) byId(id).addEventListener("input", renderTable);
+byId("restore").addEventListener("click", () => { if (shared) display(shared, false); setMessage(""); });
+byId("export").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(active, null, 2) + "\n"], { type: "application/json" }));
+  const anchor = el("a");
+  anchor.href = url;
+  anchor.download = "progress.json";
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+byId("zip").addEventListener("change", async event => {
+  const file = event.currentTarget.files[0];
+  if (!file || busy) return;
+  busy = true;
+  byId("zip").disabled = true;
+  setMessage("Reading the workbook ZIP…");
+  try {
+    if (!shared) throw new Error("Reload the dashboard to recover the shared baseline before uploading.");
+    if (!globalThis.JSZip || !globalThis.XLSX) throw new Error("Workbook readers did not load. Check the connection and reload.");
+    const updated = await readArchive(await file.arrayBuffer(), { JSZip, XLSX }, shared);
+    display(updated, true);
+    setMessage(`Read ${updated.sections.length} sections. Download the snapshot JSON to publish the update.`);
+  } catch (error) {
+    setMessage(error.message, true);
+  } finally {
+    byId("zip").disabled = false;
+    byId("zip").value = "";
+    busy = false;
+  }
+});
+try {
+  const response = await fetch("./progress.json", { cache: "no-store" });
+  if (!response.ok) throw new Error(`Unable to load the shared progress snapshot (HTTP ${response.status}).`);
+  shared = validateSnapshot(await response.json());
+  display(shared, false);
+} catch (error) {
+  byId("mode").textContent = "Shared snapshot unavailable";
+  setMessage(error.message, true);
+}

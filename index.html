@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kerala PWD Road Prioritisation Progress</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
+  <script type="module" src="./dashboard.mjs"></script>
+</head>
+<body>
+<header class="masthead"><div class="frame">
+  <p class="agency">Kerala Highway Research Institute</p>
+  <h1>Road Prioritisation Progress</h1>
+  <p>Kerala PWD · Division and Section monitoring</p>
+</div></header>
+<main class="frame">
+  <div class="toolbar">
+    <div><strong id="mode">Loading shared snapshot</strong><p id="timestamp"></p></div>
+    <div class="actions">
+      <label class="button" for="zip">Upload workbook ZIP</label>
+      <input class="file" id="zip" type="file" accept=".zip,application/zip">
+      <button id="export" type="button" hidden>Download snapshot JSON</button>
+      <button id="restore" type="button" hidden>Return to shared snapshot</button>
+    </div>
+  </div>
+  <p id="message" class="message" role="status" aria-live="polite"></p>
+  <section id="summary" class="summary" aria-label="Statewide totals"></section>
+  <section aria-labelledby="progress-heading" class="panel">
+    <div class="panel-head">
+      <h2 id="progress-heading">Progress by office</h2>
+      <div class="tabs" aria-label="View">
+        <button id="divisions" type="button" aria-pressed="true">Divisions</button>
+        <button id="sections" type="button" aria-pressed="false">Sections</button>
+      </div>
+    </div>
+    <div class="filters">
+      <label>Division <select id="division"><option value="">All divisions</option></select></label>
+      <label>Status <select id="status"><option value="">All statuses</option><option>Completed</option><option>In progress</option><option>Not started</option></select></label>
+      <label>Find office <input type="search" id="search" placeholder="Enter an office name"></label>
+    </div>
+    <p id="result-count" class="result-count"></p>
+    <div class="table-scroll">
+      <table><thead id="table-head"></thead><tbody id="table-body"></tbody></table>
+    </div>
+  </section>
+  <details class="method"><summary>How progress is calculated</summary>
+    <p>Progress is filled prioritisation fields divided by required fields. Each listed road has 10 required fields. A road is complete when it has all 10. A Section or Division is complete when every listed road is complete.</p>
+    <p>Division and statewide progress use total filled fields across their roads. Remarks and Suggestions are excluded. Each workbook represents a division and each populated Section tab is counted separately.</p>
+    <p>Workbook uploads are processed in this browser. A preview becomes shared when its snapshot JSON replaces <code>progress.json</code> in the GitHub repository.</p>
+  </details>
+</main>
+</body>
+</html>
