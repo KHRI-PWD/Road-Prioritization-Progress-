@@ -6,6 +6,29 @@ export const parameters = [
 ];
 const width = parameters.length;
 const normalized = value => String(value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+const kannurSectionAliases = new Map([
+  ["thaliparambu", "taliparamba"],
+  ["thaliparamba", "taliparamba"],
+  ["thaliparampu", "taliparamba"],
+  ["taliparamba", "taliparamba"],
+  ["taliparambu", "taliparamba"],
+  ["valappatanam", "valapattanam"],
+  ["valapattanam", "valapattanam"],
+  ["valappattanam", "valapattanam"],
+  ["valapatanam", "valapattanam"],
+]);
+
+function sectionKey({ division, section }) {
+  const divisionName = normalized(division);
+  const sectionName = normalized(section);
+  const compact = sectionName.replace(/[^a-z]/g, "").replace(/(?:roads?)?section$/, "");
+  // Apply known spelling variants only in Kannur. Keep the sheet label for display.
+  const alias = divisionName === "kannur"
+    ? kannurSectionAliases.get(compact)
+    : undefined;
+  return JSON.stringify([divisionName, alias ?? sectionName]);
+}
+
 const headings = parameters.map(normalized);
 const roadHeadings = ["road name (ce road list)", "corrected road name", "road name"];
 const ignored = new Set(["", "-", "–", "—", "to verify", "n/a", "na", "not applicable", "tbd", "pending", "#n/a", "#ref!", "#value!"]);
@@ -79,14 +102,19 @@ export async function readArchive(bytes, { JSZip, XLSX }, baseline) {
       sections.push(record);
     }
   }
-  const key = row => JSON.stringify([normalized(row.division), normalized(row.section)]);
-  const keys = new Set(sections.map(key));
+  const keys = new Set(sections.map(sectionKey));
   if (!sections.length || keys.size !== sections.length) throw new Error("No usable sections, or duplicate section names within a division.");
   if (baseline) {
-    const missing = baseline.sections.filter(row => !keys.has(key(row)));
+    const missing = baseline.sections.filter(row => !keys.has(sectionKey(row)));
     if (missing.length) {
       const examples = missing.slice(0, 5).map(row => `${row.division} / ${row.section}`).join(", ");
-      throw new Error(`The ZIP is missing ${missing.length} published section(s), including ${examples}. Upload the full export.`);
+      const missingDivisions = new Set(missing.map(row => normalized(row.division)));
+      const previousKeys = new Set(baseline.sections.map(sectionKey));
+      const unmatched = sections.filter(row => missingDivisions.has(normalized(row.division)) && !previousKeys.has(sectionKey(row)));
+      const hint = unmatched.length
+        ? ` Unmatched tabs in those divisions: ${unmatched.slice(0, 5).map(row => `${row.division} / ${row.section}`).join(", ")}. Check whether a tab was renamed.`
+        : " Check that the full export includes these tabs.";
+      throw new Error(`The ZIP is missing ${missing.length} published section(s), including ${examples}.${hint}`);
     }
   }
   return { updatedAt: new Date().toISOString(), sections, skipped };
@@ -124,7 +152,7 @@ export function validateSnapshot(snapshot) {
         (enteredByParameter.every(count => count === roads) !== (completeRoads === roads))) {
       throw new Error("One or more section totals in the shared snapshot are invalid.");
     }
-    const key = JSON.stringify([normalized(division), normalized(section)]);
+    const key = sectionKey(row);
     if (keys.has(key)) throw new Error("The shared snapshot contains duplicate section rows.");
     keys.add(key);
   }
