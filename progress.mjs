@@ -55,11 +55,20 @@ export function measureSection(rows, division, section) {
   if (roadColumns.length < 2 && columns.every((value, i) => value === i + 3)) roadColumns = [1, 2];
   if (!roadColumns.length) throw new Error(`${division} / ${section}: Road name column is missing.`);
 
+  const isMuvattupuzhaRoadSection = normalized(division) === "muvattupuzha" &&
+    ["muvattupuzha road section", "muvattupuzha section", "muvattupuzha"].includes(normalized(section));
+  const listedNameColumn = header.indexOf("road name (ce road list)");
+  const correctedNameColumn = header.indexOf("corrected road name");
+
   const enteredByParameter = Array(width).fill(0);
   let roads = 0;
   let completeRoads = 0;
   for (const row of rows.slice(headerIndex + 1)) {
     if (!roadColumns.some(column => typeof row[column] === "string" && entered(row[column]))) continue;
+    // The CE list includes a town-roads heading above the individual road entries.
+    if (isMuvattupuzhaRoadSection && correctedNameColumn >= 0 &&
+        normalized(row[listedNameColumn]) === "muvattupuzha town roads" &&
+        !entered(row[correctedNameColumn]) && !columns.some(column => entered(row[column]))) continue;
     roads++;
     let fields = 0;
     columns.forEach((column, i) => {

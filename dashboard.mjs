@@ -156,7 +156,7 @@ byId("zip").addEventListener("change", async event => {
 });
 function previewZip(bytes) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./zip-worker.js?v=section-names", import.meta.url));
+    const worker = new Worker(new URL("./zip-worker.js?v=town-road-heading", import.meta.url));
     worker.onmessage = ({ data }) => {
       worker.terminate();
       if (data.error) reject(new Error(data.error));
