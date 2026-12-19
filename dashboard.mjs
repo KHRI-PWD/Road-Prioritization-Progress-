@@ -145,7 +145,10 @@ byId("zip").addEventListener("change", async event => {
     submitted = false;
     byId("publish").disabled = false;
     display(updated, true);
-    setMessage(`Read ${updated.sections.length} sections. Review the results, then select Publish results to update the shared dashboard.`);
+    const helperTabs = updated.skipped.filter(tab => tab.reason);
+    const labels = helperTabs.slice(0, 4).map(tab => `${tab.division} / ${tab.section}`).join(", ");
+    const skippedNote = helperTabs.length ? ` Skipped ${helperTabs.length} non-section tab(s), including ${labels}.` : "";
+    setMessage(`Read ${updated.sections.length} sections.${skippedNote} Review the results, then select Publish results to update the shared dashboard.`);
   } catch (error) {
     setMessage(error.message, true);
   } finally {
@@ -156,7 +159,7 @@ byId("zip").addEventListener("change", async event => {
 });
 function previewZip(bytes) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./zip-worker.js?v=town-road-heading", import.meta.url));
+    const worker = new Worker(new URL("./zip-worker.js?v=skip-helper-tabs", import.meta.url));
     worker.onmessage = ({ data }) => {
       worker.terminate();
       if (data.error) reject(new Error(data.error));

@@ -91,6 +91,8 @@ export async function readArchive(bytes, { JSZip, XLSX }, baseline) {
   const divisions = new Set();
   const sections = [];
   const skipped = [];
+  const publishedKeys = new Set((baseline?.sections ?? []).map(sectionKey));
+  const knownHeaders = new Set([...roadHeadings, ...headings]);
   for (const file of files) {
     const division = display(file.name.split("/").at(-1).replace(/\.xlsx$/i, "").replace(/_+$/, ""));
     if (!division || divisions.has(normalized(division))) throw new Error(`Duplicate or unnamed division workbook: ${division}.`);
@@ -102,6 +104,12 @@ export async function readArchive(bytes, { JSZip, XLSX }, baseline) {
       const range = XLSX.utils.decode_range(sheet["!ref"] ?? "A1");
       range.s = { r: 0, c: 0 };
       const rows = XLSX.utils.sheet_to_json(sheet, { range, header: 1, raw: true, defval: null, blankrows: false });
+      // Default-name tabs can be blank or hold workbook notes. Never skip a known section or a tab with road columns.
+      if (/^sheet\s*\d+$/i.test(section) && !publishedKeys.has(sectionKey({ division, section })) &&
+          !rows.some(row => row.some(value => knownHeaders.has(normalized(value))))) {
+        skipped.push({ division, section, reason: "No road-data headings on a default-name tab" });
+        continue;
+      }
       const record = measureSection(rows, division, section);
       if (!record.roads) {
         if (!/^copy of\b/i.test(section)) throw new Error(`${division} / ${section}: No road rows found.`);
@@ -118,8 +126,7 @@ export async function readArchive(bytes, { JSZip, XLSX }, baseline) {
     if (missing.length) {
       const examples = missing.slice(0, 5).map(row => `${row.division} / ${row.section}`).join(", ");
       const missingDivisions = new Set(missing.map(row => normalized(row.division)));
-      const previousKeys = new Set(baseline.sections.map(sectionKey));
-      const unmatched = sections.filter(row => missingDivisions.has(normalized(row.division)) && !previousKeys.has(sectionKey(row)));
+      const unmatched = sections.filter(row => missingDivisions.has(normalized(row.division)) && !publishedKeys.has(sectionKey(row)));
       const hint = unmatched.length
         ? ` Unmatched tabs in those divisions: ${unmatched.slice(0, 5).map(row => `${row.division} / ${row.section}`).join(", ")}. Check whether a tab was renamed.`
         : " Check that the full export includes these tabs.";
