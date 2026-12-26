@@ -66,6 +66,8 @@ dialog p { color: #405d65; font-size: .92rem; line-height: 1.4; }
 dialog label { display: block; font-weight: 650; margin-bottom: 5px; }
 dialog input { width: 100%; border: 1px solid #b7cbcc; border-radius: 6px; padding: 9px; font-size: 16px; }
 .dialog-actions { justify-content: flex-end; margin-top: 17px; }
+.module-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; }
+.section-note { margin: 5px 0 0; color: #516b72; font-size: .88rem; }
 
 dialog label.remember-option { display: flex; gap: 8px; align-items: center; font-size: .88rem; margin-top: 12px; }
 dialog .remember-option input { width: auto; margin: 0; }

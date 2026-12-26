@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kerala PWD Road Prioritisation Progress</title>
-  <link rel="stylesheet" href="./styles.css?v=remember-publisher">
-  <script type="module" src="./dashboard.mjs?v=skip-helper-tabs"></script>
+  <link rel="stylesheet" href="./styles.css?v=suggestions-progress">
+  <script type="module" src="./dashboard.mjs?v=suggestions-progress"></script>
 </head>
 <body>
 <header class="masthead">
@@ -31,6 +31,11 @@
     </div>
   </div>
   <p id="message" class="message" role="status" aria-live="polite"></p>
+  <nav class="tabs module-tabs" aria-label="Dashboard module">
+    <button id="priority-view" type="button" aria-pressed="true">Prioritisation Progress</button>
+    <button id="suggestions-view" type="button" aria-pressed="false">Suggestions Progress</button>
+  </nav>
+  <div id="priority-panel">
   <section id="summary" class="summary" aria-label="Statewide totals"></section>
   <section aria-labelledby="progress-heading" class="panel">
     <div class="panel-head">
@@ -55,6 +60,26 @@
     <p>Division and statewide progress use total filled fields across their roads. Remarks and Suggestions are excluded. Each workbook represents a division and each populated Section tab is counted separately.</p>
     <p>Workbook uploads are processed in this browser. A preview becomes shared after an authorised publisher selects <strong>Publish results</strong> and GitHub Pages finishes deploying the update.</p>
   </details>
+  </div>
+  <div id="suggestions-panel" hidden>
+    <section id="suggestions-summary" class="summary" aria-label="Statewide Suggestions totals"></section>
+    <section class="panel" aria-labelledby="suggestions-heading">
+      <div class="panel-head">
+        <div><h2 id="suggestions-heading">Suggestions by Division</h2><p class="section-note" id="suggestions-note"></p></div>
+      </div>
+      <div class="filters">
+        <label>Status <select id="suggestions-status"><option value="">All statuses</option><option>All entered</option><option>Partly entered</option><option>None entered</option><option>Not measured</option></select></label>
+        <label>Find Division <input type="search" id="suggestions-search" placeholder="Enter a Division name"></label>
+      </div>
+      <p id="suggestions-count" class="result-count"></p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Division</th><th scope="col">Sections entered</th><th scope="col">Sections pending</th><th scope="col">Progress</th><th scope="col">Status</th></tr></thead>
+          <tbody id="suggestions-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 </main>
 <dialog id="publish-dialog" aria-labelledby="publish-title">
   <form id="publish-form">

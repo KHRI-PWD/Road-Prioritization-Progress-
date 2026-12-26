@@ -1,4 +1,4 @@
-import { aggregate, parameters, summariseDivisions, validateSnapshot } from "./progress.mjs";
+import { aggregate, parameters, summariseDivisions, summariseSuggestions, validateSnapshot } from "./progress.mjs?v=suggestions-progress";
 import { publishSnapshot, waitForSnapshot, PublishingAccessError } from "./publishing.mjs";
 import { canRememberCredential, hasCredential, readCredential, saveCredential, forgetCredential } from "./credentials.mjs";
 
@@ -39,7 +39,10 @@ function summary(sections) {
     ["Sections completed", `${totals.completeSections} / ${totals.sections}`, "All 10 fields filled for every road"],
     ["Roads completed", `${number.format(totals.completeRoads)} / ${number.format(totals.roads)}`, "Across all sections"],
   ];
-  byId("summary").replaceChildren(...stats.map(([label, value, detail]) => {
+  renderStats("summary", stats);
+}
+function renderStats(id, stats) {
+  byId(id).replaceChildren(...stats.map(([label, value, detail]) => {
     const node = el("article", undefined, "stat");
     node.append(el("p", label), el("strong", value), el("small", detail));
     return node;
@@ -108,6 +111,72 @@ function renderTable() {
     byId("table-body").append(row);
   }
 }
+function renderSuggestions() {
+  if (!active) return;
+  const summaries = summariseSuggestions(active.sections);
+  const total = active.sections.length;
+  const entered = active.sections.filter(row => row.suggestionsEntered === true).length;
+  const pending = active.sections.filter(row => row.suggestionsEntered === false).length;
+  const untracked = total - entered - pending;
+  const measured = entered + pending;
+  renderStats("suggestions-summary", [
+    ["Sections entered", measured ? `${entered} / ${total}` : "—", "Any recorded entry, including Nil"],
+    ["Sections pending", measured ? number.format(pending) : "—", untracked ? `${untracked} Sections not measured` : "Suggestions cell blank"],
+    ["Suggestions progress", untracked ? "—" : percent(100 * entered / total), `${measured} of ${total} Sections measured`],
+    ["Divisions fully entered", measured ? `${summaries.filter(row => row.status === "All entered").length} / ${summaries.length}` : "—", "Every Section has an entry"],
+  ]);
+  byId("suggestions-note").textContent = measured
+    ? "Expand a Division to see the status of its Sections. An entry records a submission."
+    : "This snapshot has no Suggestions counts yet. Upload and publish the latest workbook ZIP to display them.";
+  const query = byId("suggestions-search").value.trim().toLowerCase();
+  const status = byId("suggestions-status").value;
+  const filtered = summaries.filter(row => (!status || row.status === status) && row.division.toLowerCase().includes(query))
+    .sort((a,b) => (b.percent ?? -1) - (a.percent ?? -1) || a.division.localeCompare(b.division));
+  byId("suggestions-count").textContent = `${filtered.length} of ${summaries.length} Divisions`;
+  byId("suggestions-body").replaceChildren(...filtered.map(row => {
+    const details = el("details", undefined, "section-details");
+    details.append(el("summary", row.division));
+    const list = el("ul");
+    for (const [label, sections] of [["Entered", row.entered], ["Pending", row.pending], ["Not measured", row.untracked]]) {
+      for (const section of sections.sort((a,b) => a.section.localeCompare(b.section))) {
+        list.append(el("li", `${section.section} · ${label}`));
+      }
+    }
+    details.append(list);
+    const name = el("td");
+    name.append(details);
+    const progress = el("td", row.percent === null ? "—" : undefined);
+    if (row.percent !== null) progress.append(bar(row.percent, `${row.division} Suggestions progress`));
+    const tr = el("tr");
+    const badge = el("td");
+    const style = ({ "All entered": "completed", "Partly entered": "in-progress" })[row.status] ?? "";
+    badge.append(el("span", row.status, `status ${style}`));
+    const measured = row.entered.length + row.pending.length;
+    tr.append(name, el("td", measured ? `${row.entered.length} / ${row.total}` : `— / ${row.total}`),
+      el("td", measured ? String(row.pending.length) : "—"), progress, badge);
+    return tr;
+  }));
+  if (!filtered.length) {
+    const tr = el("tr");
+    const cell = el("td", "No Divisions match these filters.");
+    cell.colSpan = 5;
+    tr.append(cell);
+    byId("suggestions-body").append(tr);
+  }
+}
+function showModule() {
+  const showSuggestions = location.hash === "#suggestions";
+  byId("priority-panel").hidden = showSuggestions;
+  byId("suggestions-panel").hidden = !showSuggestions;
+  byId("priority-view").setAttribute("aria-pressed", String(!showSuggestions));
+  byId("suggestions-view").setAttribute("aria-pressed", String(showSuggestions));
+  if (showSuggestions) renderSuggestions();
+}
+byId("priority-view").addEventListener("click", () => { location.hash = ""; });
+byId("suggestions-view").addEventListener("click", () => { location.hash = "suggestions"; });
+window.addEventListener("hashchange", showModule);
+for (const id of ["suggestions-search", "suggestions-status"]) byId(id).addEventListener("input", renderSuggestions);
+
 function display(snapshot, preview) {
   active = validateSnapshot(snapshot);
   byId("mode").textContent = preview ? "Uploaded preview on this device" : "Shared progress snapshot";
@@ -120,6 +189,7 @@ function display(snapshot, preview) {
   if (divisions.includes(currentDivision)) byId("division").value = currentDivision;
   summary(snapshot.sections);
   renderTable();
+  showModule();
 }
 byId("divisions").addEventListener("click", () => selectView("divisions"));
 byId("sections").addEventListener("click", () => selectView("sections"));
@@ -159,7 +229,7 @@ byId("zip").addEventListener("change", async event => {
 });
 function previewZip(bytes) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./zip-worker.js?v=skip-helper-tabs", import.meta.url));
+    const worker = new Worker(new URL("./zip-worker.js?v=suggestions-progress", import.meta.url));
     worker.onmessage = ({ data }) => {
       worker.terminate();
       if (data.error) reject(new Error(data.error));

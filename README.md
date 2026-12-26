@@ -6,7 +6,7 @@ Dashboard for division workbook ZIP exports. The shared snapshot contains office
 
 Each workbook is one division group and each populated Section worksheet is one Section. The ten prioritisation fields are identified by header. A road is complete when all ten fields are filled. Progress is filled fields divided by required fields. A Section or Division is complete when every listed road is complete.
 
-Blank cells and unresolved placeholders count as pending. Valid “No” values count as filled. Remarks and Suggestions do not affect scoring. The blank Muvattupuzha template tab is excluded. If a newer export omits a previously published section, the update stops and identifies missing sections.
+Blank cells and unresolved placeholders count as pending. Valid “No” values count as filled. Remarks and Suggestions do not affect priority scoring. The separate **Suggestions Progress** view counts a Section as entered if its Suggestions column contains an entry below the header, including an explicit Nil. Only the entry status is published. A missing Suggestions heading or older snapshot is shown as not measured. The blank Muvattupuzha template tab is excluded. If a newer export omits a previously published section, the update stops and identifies missing sections.
 
 ## Publish an updated snapshot
 

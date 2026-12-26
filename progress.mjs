@@ -45,6 +45,13 @@ export function measureSection(rows, division, section) {
   });
   if (headerIndex < 0) throw new Error(`${division} / ${section}: Could not identify the column headings.`);
   const header = rows[headerIndex].map(normalized);
+  const suggestionColumns = header.flatMap((label, column) => /^(?:division )?suggestions?(?:\s*\(if any\))?$/.test(label) ? [column] : []);
+  const suggestionColumn = suggestionColumns.length === 1 ? suggestionColumns[0] : undefined;
+  const suggestionsEntered = suggestionColumn === undefined ? null : rows.slice(headerIndex + 1).some(row => {
+    const value = row[suggestionColumn];
+    return Boolean(normalized(value).replace(/[\u200b\ufeff]/g, "").trim()) &&
+      !/^please indicate any proposed measures to ease traffic congestion\b/.test(normalized(value));
+  });
   const columns = headings.map(key => {
     const matches = header.flatMap((value, i) => value === key ? [i] : []);
     if (matches.length !== 1) throw new Error(`${division} / ${section}: Missing or duplicate column "${parameters[headings.indexOf(key)]}".`);
@@ -79,7 +86,7 @@ export function measureSection(rows, division, section) {
     });
     if (fields === width) completeRoads++;
   }
-  return { division, section, roads, completeRoads, enteredByParameter };
+  return { division, section, roads, completeRoads, enteredByParameter, suggestionsEntered };
 }
 
 export async function readArchive(bytes, { JSZip, XLSX }, baseline) {
@@ -154,13 +161,33 @@ export function summariseDivisions(sections) {
   }
   return [...groups.entries()].map(([division, rows]) => ({ division, ...aggregate(rows) }));
 }
+export function summariseSuggestions(sections) {
+  const divisions = new Map();
+  for (const section of sections) {
+    if (!divisions.has(section.division)) divisions.set(section.division, []);
+    divisions.get(section.division).push(section);
+  }
+  return [...divisions].map(([division, rows]) => {
+    const entered = rows.filter(row => row.suggestionsEntered === true);
+    const pending = rows.filter(row => row.suggestionsEntered === false);
+    const untracked = rows.filter(row => row.suggestionsEntered == null);
+    const total = rows.length;
+    const status = untracked.length ? "Not measured" :
+      entered.length === total ? "All entered" : entered.length ? "Partly entered" : "None entered";
+    return { division, entered, pending, untracked, total, status, percent: untracked.length ? null : entered.length / total * 100 };
+  });
+}
+
 export function validateSnapshot(snapshot) {
   if (!Array.isArray(snapshot?.sections) || !snapshot.sections.length || !Number.isFinite(Date.parse(snapshot.updatedAt))) {
     throw new Error("The shared snapshot is empty or invalid.");
   }
   const keys = new Set();
   for (const row of snapshot.sections) {
-    const { division, section, roads, completeRoads, enteredByParameter } = row;
+    const { division, section, roads, completeRoads, enteredByParameter, suggestionsEntered } = row;
+    if (suggestionsEntered != null && typeof suggestionsEntered !== "boolean") {
+      throw new Error("The shared snapshot contains an invalid Suggestions status.");
+    }
     if (typeof division !== "string" || !division.trim() || typeof section !== "string" || !section.trim() ||
         !Number.isSafeInteger(roads) || roads < 1 || !Number.isSafeInteger(completeRoads) || completeRoads < 0 ||
         !Array.isArray(enteredByParameter) || enteredByParameter.length !== width ||

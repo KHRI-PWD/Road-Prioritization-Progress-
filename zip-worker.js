@@ -10,7 +10,7 @@ async function loadReader([url, integrity]) {
 }
 self.onmessage = async ({ data: { bytes, baseline } }) => {
   try {
-    const [{ readArchive }] = await Promise.all([import("./progress.mjs?v=skip-helper-tabs"), ...readers.map(loadReader)]);
+    const [{ readArchive }] = await Promise.all([import("./progress.mjs?v=suggestions-progress"), ...readers.map(loadReader)]);
     const snapshot = await readArchive(bytes, { JSZip: self.JSZip, XLSX: self.XLSX }, baseline);
     self.postMessage({ snapshot });
   } catch (error) {
